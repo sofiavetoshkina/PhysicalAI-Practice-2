@@ -1,0 +1,7 @@
+.git
+.DS_Store
+logs/
+notebooks/
+practice_results/
+__pycache__/
+*.zip

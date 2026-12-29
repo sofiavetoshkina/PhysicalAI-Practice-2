@@ -1,0 +1,19 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+.env
+.env.*
+*.zip
+
+# Промежуточные модели и временные файлы инференса
+/logs/*/model_*.pt
+!/logs/baseline/model_1000.pt
+!/logs/max_iters_500/model_499.pt
+!/logs/box_target_strong/model_1000.pt
+!/logs/qpos_strong/model_1000.pt
+!/logs/box_target_4/model_1000.pt
+/logs/*/.inference-*/
+/logs/*/inference_replay.mp4
