@@ -58,6 +58,7 @@ RUN pip3 install --no-cache-dir \
 # ── Environment variables ──────────────────────────────────────
 ENV DISPLAY=:99
 ENV MUJOCO_GL=glx
+ENV NOVNC_BIND=127.0.0.1
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=all
 
@@ -66,7 +67,7 @@ COPY environment/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 WORKDIR /workspace
 
-EXPOSE 5900 6080
+EXPOSE 6080
 
 ENTRYPOINT []
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

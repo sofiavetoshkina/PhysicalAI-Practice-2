@@ -50,13 +50,13 @@ else
 fi
 
 if $USE_GPU; then
-  IMAGE="mujoco-vnc-practice2"
+  IMAGE="mujoco-vnc-practice2:local-vnc"
   DOCKERFILE="Dockerfile"
   CONTAINER="mujoco-sim-practice2"
   echo "==> Режим GPU: образ ${IMAGE}, контейнер ${CONTAINER}"
   echo "==> GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 else
-  IMAGE="mujoco-vnc-practice2-cpu"
+  IMAGE="mujoco-vnc-practice2-cpu:local-vnc"
   DOCKERFILE="Dockerfile.cpu"
   CONTAINER="mujoco-sim-practice2-cpu"
   echo "==> Режим без GPU (CPU-образ). Все команды python3 / pytest — только внутри контейнера."
@@ -67,27 +67,10 @@ container_running() { docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev
 container_exists()  { docker inspect "$CONTAINER" &>/dev/null; }
 image_exists()      { docker image inspect "$IMAGE" &>/dev/null; }
 
-HOSTNAME=$(hostname -f 2>/dev/null || hostname)
-USER_NAME=$(whoami)
-
 print_connect_info() {
   echo ""
-  echo "════════════════════════════════════════════════════════════"
-  echo "  VNC готов!"
-  echo "════════════════════════════════════════════════════════════"
-  echo ""
-  echo "  Docker Desktop (macOS / Windows): порты проброшены на хост — откройте:"
-  echo "    noVNC:       http://localhost:6080/vnc.html"
-  echo "    VNC-клиент:  localhost:5900"
-  echo ""
-  echo "  Linux без Docker Desktop (или удалённая ВМ с IP):"
-  echo "    noVNC:       http://${HOSTNAME}:6080/vnc.html"
-  echo "    VNC-клиент:  ${HOSTNAME}:5900"
-  echo ""
-  echo "  SSH-туннель с ноутбука на ВМ:"
-  echo "    ssh -L 6080:localhost:6080 -L 5900:localhost:5900 ${USER_NAME}@${HOSTNAME}"
-  echo "    затем http://localhost:6080/vnc.html"
-  echo "════════════════════════════════════════════════════════════"
+  echo "  noVNC: http://127.0.0.1:6080/vnc.html (на Docker-хосте)"
+  echo "  Для удалённого Docker-хоста: ssh -N -L 127.0.0.1:6080:127.0.0.1:6080 пользователь@хост"
   echo ""
 }
 
@@ -99,6 +82,11 @@ if $REBUILD; then
 elif $RESTART; then
   echo "==> Перезапускаю контейнер..."
   docker rm -f "$CONTAINER" 2>/dev/null || true
+fi
+
+if container_exists && [ "$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")" != "$IMAGE" ]; then
+  echo "Контейнер использует прежний образ. Запустите скрипт с тем же режимом и --restart, чтобы создать контейнер с локальным доступом." >&2
+  exit 1
 fi
 
 if ! image_exists; then
@@ -121,22 +109,19 @@ if container_exists; then
 fi
 
 echo "==> Запускаю новый контейнер ${CONTAINER}..."
-# На Linux используем --network host: порты доступны напрямую, DNS работает корректно.
-# На macOS/Windows Docker Desktop не поддерживает host network — используем -p.
+# В режиме host websockify слушает только loopback Docker-хоста.
+# В bridge он слушает интерфейс контейнера, а Docker публикует порт только на loopback хоста.
 if [ "$(uname -s)" = "Linux" ]; then
-  NETWORK_ARGS="--network host"
-  PORT_ARGS=""
+  NETWORK_ARGS=(--network host)
 else
-  NETWORK_ARGS=""
-  PORT_ARGS="-p 5900:5900 -p 6080:6080"
+  NETWORK_ARGS=(--publish 127.0.0.1:6080:6080 --env NOVNC_BIND=0.0.0.0)
 fi
 
 if $USE_GPU; then
   docker run -d \
     --name "$CONTAINER" \
     --ipc=host \
-    $PORT_ARGS \
-    $NETWORK_ARGS \
+    "${NETWORK_ARGS[@]}" \
     --gpus all \
     -e NVIDIA_DRIVER_CAPABILITIES=all \
     -v "$PROJECT_DIR":"$WORKDIR" \
@@ -145,8 +130,7 @@ else
   docker run -d \
     --name "$CONTAINER" \
     --ipc=host \
-    $PORT_ARGS \
-    $NETWORK_ARGS \
+    "${NETWORK_ARGS[@]}" \
     -v "$PROJECT_DIR":"$WORKDIR" \
     "$IMAGE"
 fi
